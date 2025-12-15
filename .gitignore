@@ -1,0 +1,10 @@
+.Rhistory
+.RData
+.RDataTmp*
+.Rproj.user/
+.DS_Store
+Thumbs.db
+
+# Local/raw data (keep small samples tracked)
+data/raw/tpwd_gill_net_catch.csv
+data/raw/tpwd_gill_net_lengths.csv

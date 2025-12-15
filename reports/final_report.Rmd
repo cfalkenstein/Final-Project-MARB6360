@@ -7,16 +7,11 @@ output: html_document
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
-library(tidyverse)
-library(readr)
-library(rstudioapi)
-library(janitor)
-library(ggplot2)
-library(maps)
-library(leaflet)
-library(dplyr)
-library(tidyr)
-library(lubridate)
+suppressPackageStartupMessages({
+  library(tidyverse)
+  library(janitor)
+  library(lubridate)
+})
 ```
 
 ## R Markdown Final Project
@@ -27,23 +22,28 @@ In Nueces and Mission Aransas Bays, it is unknown where are the best spots for t
 
 
 ```{r Tidying}
-getwd()
+# Import dataset(s) using repo-relative paths (place full raw files in `data/raw/`)
+catch_path <- if (file.exists("data/raw/tpwd_gill_net_catch.csv")) {
+  "data/raw/tpwd_gill_net_catch.csv"
+} else {
+  "data/raw/tpwd_gill_net_catch_sample.csv"
+}
 
-setwd(dirname(rstudioapi::getActiveDocumentContext()$path))
-getwd()
+lengths_path <- if (file.exists("data/raw/tpwd_gill_net_lengths.csv")) {
+  "data/raw/tpwd_gill_net_lengths.csv"
+} else {
+  "data/raw/tpwd_gill_net_lengths_sample.csv"
+}
 
-#Import Dataset
-TPWDgill <- read_csv("C:/Users/Cali/Downloads/TPWD gill net catch.csv")
-
-bullength <- read_csv("C:/Users/Cali/Downloads/TPWD gill net lengths.csv")
+TPWDgill <- readr::read_csv(catch_path, show_col_types = FALSE)
+bullength <- readr::read_csv(lengths_path, show_col_types = FALSE)
 
 # A tibble is created of the data
 TPWDgill
 
 #The data is very messy and has a lot of data over the course of 52 years. We can eliminate some columns in the dataset to clean up the data and focus it on what we're looking for (ie. bull shark Catch Per Unit Effort).
 ####TIDY####
-view(TPWDgill)
-
+# `View()` is interactive; avoid for reproducible knitting.
 
 #Keep all environmental factors and location, but need to take out all of the other species that we aren't looking at. 
 
@@ -51,11 +51,10 @@ bullsfull <- TPWDgill[c("MAJOR_AREA_CODE","MINOR_AREA_CODE","STATION_CODE","COMP
                         "START_TURBIDITY_NUM","START_DISSOLVED_OXYGEN_NUM", "start_shallow_water_depth_num","start_deep_water_depth_num", "ELAPSED_TIME", "SEASON", "Bull_shark")]
 
 #There are a lot of 0's in the dataset, which is fine, but it would lessen the dataset if I started the count at 1 instead of zero
-bullnozero <- filter(bullsfull, Bull_shark > 0)
+bullnozero <- dplyr::filter(bullsfull, Bull_shark > 0)
 
 #double check that it did delete the zeros and visualize the data 
-view(bullnozero)
-
+# `View()` is interactive; avoid for reproducible knitting.
 #Filter for area code: Nueces = 260
 Nueces <- bullnozero %>%
   filter(MINOR_AREA_CODE == 260)
@@ -117,10 +116,10 @@ ggplot(Stationnueces, aes(x = STATION_CODE, y = Num_Captures)) + geom_bar(stat =
 #### How has the trend of bull shark presence changed over time? ####
 # Split the completion column into Date, time, and year
 
-dat <- read.csv("C:/Users/Cali/Downloads/TPWD gill net catch.csv", stringsAsFactors = FALSE)
+dat <- TPWDgill
 
-# Parse day-month-year hour:minute:second
-dat$COMPLETION_DTTM <- dmy_hms(dat$COMPLETION_DTTM)
+# Parse date-time
+dat$COMPLETION_DTTM <- lubridate::dmy_hms(dat$COMPLETION_DTTM, tz = "UTC")
 
 # Create separate columns
 dat$YEAR  <- year(dat$COMPLETION_DTTM)
@@ -140,7 +139,7 @@ bullabundance
 Nueces <- bullnozero %>%
   filter(MINOR_AREA_CODE == 260)
 
-Nueces$COMPLETION_DTTM <- dmy_hms(Nueces$COMPLETION_DTTM)
+Nueces$COMPLETION_DTTM <- lubridate::dmy_hms(Nueces$COMPLETION_DTTM, tz = "UTC")
 
 # Create separate columns
 Nueces$YEAR  <- year(Nueces$COMPLETION_DTTM)
@@ -169,7 +168,7 @@ bullnueces
 Aransas <- bullnozero %>%
   filter(MAJOR_AREA_CODE == 5)
 
-Aransas$COMPLETION_DTTM <- dmy_hms(Aransas$COMPLETION_DTTM)
+Aransas$COMPLETION_DTTM <- lubridate::dmy_hms(Aransas$COMPLETION_DTTM, tz = "UTC")
 
 # Create separate columns
 Aransas$YEAR  <- year(Aransas$COMPLETION_DTTM)
@@ -192,7 +191,7 @@ bullaransas
 corpus <- bullnozero %>%
   filter(MAJOR_AREA_CODE == 6)
 
-corpus$COMPLETION_DTTM <- dmy_hms(corpus$COMPLETION_DTTM)
+corpus$COMPLETION_DTTM <- lubridate::dmy_hms(corpus$COMPLETION_DTTM, tz = "UTC")
 
 # Create separate columns
 corpus$YEAR  <- year(corpus$COMPLETION_DTTM)
@@ -254,102 +253,9 @@ Stationplot
 
 #What does this look like on a map?
 
-library(tigris)
-library(sf)
-library(ggthemes)
-library(leaflet.extras)
+# Interactive mapping moved to the standalone pipeline (optional if `leaflet` is installed).
 
-nuecesmap <- leaflet(Nueces) %>%
-  addTiles() %>%
-  addHeatmap(
-    lng = ~X,
-    lat = ~Y,
-    intensity = ~Bull_shark * 50,   # weights the heat by # of sharks
-    blur = 1,                 # smoothing
-    max = max(Nueces$Bull_shark, na.rm = TRUE),
-radius = 15) %>% 
-  addLegend("bottomright",
-    colors = "red",
-    labels = "Higher intensity = More Bull Sharks",
-    title = "Bull Shark Heat Map")
-
-nuecesmap
-
-#Aransas Map
-Aransas <- bullnozero %>%
-  filter(MAJOR_AREA_CODE == 5)
-
-aransasmap <- leaflet(Aransas) %>%
-  addTiles() %>%
-  addHeatmap(
-    lng = ~X,
-    lat = ~Y,
-    intensity = ~Bull_shark * 50,   # weights the heat by # of sharks
-    blur = 1,                 # smoothing
-    max = max(Aransas$Bull_shark, na.rm = TRUE),
-    radius = 15) %>% 
-  addLegend("bottomright",
-            colors = "red",
-            labels = "Higher intensity = More Bull Sharks",
-            title = "Bull Shark Heat Map") 
-
-aransasmap
-
-#Copano Map 
-Copano <- bullnozero %>%
-  filter(MINOR_AREA_CODE == 120)
-
-copanomap <- leaflet(Copano) %>%
-  addTiles() %>%
-  addHeatmap(
-    lng = ~X,
-    lat = ~Y,
-    intensity = ~Bull_shark * 50,   # weights the heat by # of sharks
-    blur = 1,                 # smoothing
-    max = max(Copano$Bull_shark, na.rm = TRUE),
-    radius = 15) %>% 
-  addLegend("bottomright",
-            colors = "red",
-            labels = "Higher intensity = More Bull Sharks",
-            title = "Bull Shark Heat Map") 
-
-copanomap
-
-#Corpus map
-Corpus <- bullnozero %>%
-  filter(MAJOR_AREA_CODE == 6)
-
-corpusmap <- leaflet(Corpus) %>%
-  addTiles() %>%
-  addHeatmap(
-    lng = ~X,
-    lat = ~Y,
-    intensity = ~Bull_shark * 50,   # weights the heat by # of sharks
-    blur = 1,                 # smoothing
-    max = max(Corpus$Bull_shark, na.rm = TRUE),
-    radius = 15) %>% 
-  addLegend("bottomright",
-            colors = "red",
-            labels = "Higher intensity = More Bull Sharks",
-            title = "Bull Shark Heat Map") 
-
-corpusmap
-
-#Looking at Salinity
-corpussalinity <- leaflet(Corpus) %>%
-  addTiles() %>%
-  addHeatmap(
-    lng = ~X,
-    lat = ~Y,
-    intensity = ~START_SALINITY_NUM * 10,   # weights the heat by salinity
-    blur = 1,                 
-    max = max(Corpus$START_SALINITY_NUM, na.rm = TRUE),
-    radius = 15) %>% 
-  addLegend("bottomright",
-            colors = "red",
-            labels = "Higher intensity = Higher Salinity",
-            title = "Salinity Heat Map")
-corpussalinity
+# (Maps removed from the knitted report to avoid requiring extra packages.)
 
 ```
 
